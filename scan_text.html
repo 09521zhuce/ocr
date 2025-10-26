@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>扫描文字识别</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css" rel="stylesheet">
+    <style>
+        .result-container {
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        .field-mapping {
+            background-color: #f8f9fa;
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 15px;
+        }
+        
+        .matched-field {
+            background-color: #d4edda;
+            border: 1px solid #c3e6cb;
+            border-radius: 4px;
+            padding: 10px;
+            margin-bottom: 8px;
+        }
+        
+        .unmatched-field {
+            background-color: #f8d7da;
+            border: 1px solid #f5c6cb;
+            border-radius: 4px;
+            padding: 10px;
+            margin-bottom: 8px;
+        }
+        
+        .field-name {
+            font-weight: 600;
+            color: #495057;
+        }
+        
+        .field-value {
+            color: #212529;
+            margin-top: 5px;
+        }
+        
+        .material-row {
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+        
+        .material-row:hover {
+            background-color: #f1f3f5;
+        }
+        
+        .btn-group-custom {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+        
+        .btn-group-custom .btn {
+            flex: 1;
+        }
+        .action-buttons {
+            position: sticky;
+            bottom: 0;
+            background-color: white;
+            padding: 10px 0;
+            border-top: 1px solid #dee2e6;
+        }
+    </style>
+</head>
+<body>
+    <div class="container py-4">
+        <h2 class="mb-4">扫描文字识别</h2>
+        
+        <div class="row">
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header">
+                        <h5>文字输入</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="mb-3">
+                            <label for="scanText" class="form-label">扫描的文字内容</label>
+                            <textarea class="form-control" id="scanText" rows="10" placeholder="请粘贴或输入扫描的文字内容..."></textarea>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label for="formType" class="form-label">表单类型</label>
+                            <select class="form-select" id="formType">
+                                <option value="">自动检测</option>
+                                <option value="inbound">入库表单</option>
+                                <option value="qc">质检表单</option>
+                                <option value="outbound">出库表单</option>
+                                <option value="query">查询表单</option>
+                            </select>
+                        </div>
+                        
+                        <div class="d-grid gap-2">
+                            <div class="d-flex justify-content-between mb-3">
+                            <button type="button" class="btn btn-primary" id="analyzeBtn">
+                                <i class="bi bi-search me-2"></i>分析文字
+                            </button>
+                            <button type="button" class="btn btn-success" id="queryBtn">
+                                <i class="bi bi-box-seam me-2"></i>查询物料
+                            </button>
+                        </div>
+                            <button class="btn btn-outline-secondary" id="clearBtn">
+                                <i class="bi bi-trash"></i> 清空内容
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header">
+                        <h5>识别结果</h5>
+                    </div>
+                    <div class="card-body result-container">
+                        <div id="resultArea">
+                            <div class="text-center text-muted py-5">
+                                <i class="bi bi-clipboard-data" style="font-size: 3rem;"></i>
+                                <p class="mt-2">请输入文字并点击"分析文字"按钮</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 物料查询结果 -->
+            <div class="col-md-12 mt-3">
+                <div class="card" id="queryResultArea" style="display: none;">
+                    <div class="card-header">
+                        <h5><i class="bi bi-box-seam"></i> 物料查询结果</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <span>找到 <span id="materialCount">0</span> 个匹配的物料</span>
+                            <span class="badge bg-success" id="searchText"></span>
+                        </div>
+                        <div id="queryContent"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="action-buttons mt-4">
+            <div class="d-flex justify-content-between">
+                <button class="btn btn-outline-primary" id="saveMappingBtn" disabled>
+                    <i class="bi bi-save"></i> 保存字段映射
+                </button>
+                <div>
+                    <button class="btn btn-success me-2" id="fillFormBtn" disabled>
+                        <i class="bi bi-arrow-right-circle"></i> 填充表单
+                    </button>
+                    <button class="btn btn-info" id="queryBtn" disabled>
+                        <i class="bi bi-search"></i> 查询物料
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // 页面加载完成后初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            // 初始化事件监听
+            initializeEventListeners();
+            
+            // 初始化提示工具
+            var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
+            tooltipTriggerList.map(function(tooltipTriggerEl) {
+                return new bootstrap.Tooltip(tooltipTriggerEl);
+            });
+        });
+
+        // 初始化事件监听器
+        function initializeEventListeners() {
+            // 分析按钮点击事件
+            document.getElementById('analyzeBtn').addEventListener('click', analyzeText);
+            
+            // 查询按钮点击事件
+            document.getElementById('queryBtn').addEventListener('click', queryMaterials);
+            
+            // 清空按钮点击事件
+            document.getElementById('clearBtn').addEventListener('click', clearContent);
+            
+            // 填充表单按钮点击事件
+            document.getElementById('fillFormBtn').addEventListener('click', fillForm);
+            
+            // 保存映射按钮点击事件
+            document.getElementById('saveMappingBtn').addEventListener('click', saveMapping);
+        }
+
+        // 分析文本
+        function analyzeText() {
+            const text = document.getElementById('scanText').value.trim();
+            const formType = document.getElementById('formType').value;
+            
+            if (!text) {
+                showToast('请输入扫描的文字内容', 'warning');
+                return;
+            }
+            
+            // 显示加载状态
+            const analyzeBtn = document.getElementById('analyzeBtn');
+            const originalText = analyzeBtn.innerHTML;
+            analyzeBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>分析中...';
+            analyzeBtn.disabled = true;
+            
+            // 发送API请求
+            fetch('api/scan_text.php', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    text: text,
+                    form_type: formType
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    displayResults(data);
+                    showToast('文字分析完成', 'success');
+                } else {
+                    showToast(data.message || '分析失败', 'danger');
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                showToast('网络错误，请重试', 'danger');
+            })
+            .finally(() => {
+                // 恢复按钮状态
+                analyzeBtn.innerHTML = originalText;
+                analyzeBtn.disabled = false;
+            });
+        }
+
+        // 查询物料
+        function queryMaterials() {
+            const text = document.getElementById('scanText').value.trim();
+            
+            if (!text) {
+                showToast('请输入扫描的文字内容', 'warning');
+                return;
+            }
+            
+            // 显示加载状态
+            const queryBtn = document.getElementById('queryBtn');
+            const originalText = queryBtn.innerHTML;
+            queryBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>查询中...';
+            queryBtn.disabled = true;
+            
+            // 发送API请求
+            fetch('api/query_by_scan_text.php', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    text: text
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    displayQueryResults(data);
+                    showToast('物料查询完成', 'success');
+                } else {
+                    showToast(data.message || '查询失败', 'danger');
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                showToast('网络错误，请重试', 'danger');
+            })
+            .finally(() => {
+                // 恢复按钮状态
+                queryBtn.innerHTML = originalText;
+                queryBtn.disabled = false;
+            });
+        }
+
+        // 显示分析结果
+        function displayResults(data) {
+            const resultArea = document.getElementById('resultArea');
+            
+            let html = `
+                <div class="alert alert-success">
+                    <h6>检测到的表单类型: ${getFormTypeLabel(data.form_type)}</h6>
+                </div>
+                
+                <div class="field-mapping">
+                    <h6>字段映射结果</h6>
+            `;
+            
+            if (data.mapping && Object.keys(data.mapping).length > 0) {
+                for (const [field, value] of Object.entries(data.mapping)) {
+                    html += `
+                        <div class="matched-field">
+                            <strong>${field}:</strong> ${value}
+                        </div>
+                    `;
+                }
+            } else {
+                html += '<div class="alert alert-warning">未识别到任何字段</div>';
+            }
+            
+            html += '</div>';
+            
+            if (data.unmatched_text && data.unmatched_text.length > 0) {
+                html += `
+                    <div class="field-mapping">
+                        <h6>未匹配的文本</h6>
+                `;
+                
+                data.unmatched_text.forEach(text => {
+                    html += `
+                        <div class="unmatched-field">
+                            ${text}
+                        </div>
+                    `;
+                });
+                
+                html += '</div>';
+            }
+            
+            resultArea.innerHTML = html;
+            
+            // 保存映射数据到全局变量
+            window.currentMapping = data.mapping;
+            window.currentFormType = data.form_type;
+            
+            // 启用操作按钮
+            document.getElementById('fillFormBtn').disabled = false;
+            document.getElementById('queryBtn').disabled = false;
+            document.getElementById('saveMappingBtn').disabled = false;
+        }
+
+        // 显示查询结果
+        function displayQueryResults(data) {
+            const queryResultArea = document.getElementById('queryResultArea');
+            const materialCount = document.getElementById('materialCount');
+            const searchText = document.getElementById('searchText');
+            const queryContent = document.getElementById('queryContent');
+            
+            // 显示查询结果区域
+            queryResultArea.style.display = 'block';
+            
+            // 更新统计信息
+            materialCount.textContent = data.materials ? data.materials.length : 0;
+            searchText.textContent = data.search_text || '';
+            
+            // 显示查询结果
+            let queryHtml = '';
+            if (data.materials && data.materials.length > 0) {
+                queryHtml += '<div class="table-responsive">';
+                queryHtml += '<table class="table table-striped">';
+                queryHtml += '<thead><tr><th>物料编码</th><th>物料名称</th><th>规格</th><th>单位</th><th>分类</th><th>供应商</th><th>操作</th></tr></thead><tbody>';
+                
+                data.materials.forEach(material => {
+                    queryHtml += `<tr>
+                        <td>${material.material_code || ''}</td>
+                        <td>${material.material_name || ''}</td>
+                        <td>${material.specification || ''}</td>
+                        <td>${material.unit_name || ''}</td>
+                        <td>${material.category_name || ''}</td>
+                        <td>${material.supplier_name || ''}</td>
+                        <td>
+                            <button class="btn btn-sm btn-outline-primary" onclick="viewMaterial('${material.id}')">
+                                <i class="bi bi-eye"></i> 查看
+                            </button>
+                        </td>
+                    </tr>`;
+                });
+                
+                queryHtml += '</tbody></table></div>';
+            } else {
+                queryHtml = '<div class="alert alert-info">未找到匹配的物料</div>';
+            }
+            
+            queryContent.innerHTML = queryHtml;
+        }
+
+        // 填充表单
+        function fillForm() {
+            if (!window.currentMapping || Object.keys(window.currentMapping).length === 0) {
+                showToast('没有可填充的字段数据', 'warning');
+                return;
+            }
+            
+            // 根据表单类型跳转到对应页面
+            let targetUrl = '';
+            switch (window.currentFormType) {
+                case 'inbound':
+                    targetUrl = 'pages/inbound.php';
+                    break;
+                case 'outbound':
+                    targetUrl = 'pages/outbound.php';
+                    break;
+                case 'quality_check':
+                    targetUrl = 'pages/quality_check.php';
+                    break;
+                case 'query':
+                    targetUrl = 'pages/query.php';
+                    break;
+                default:
+                    showToast('未知的表单类型', 'warning');
+                    return;
+            }
+            
+            // 将映射数据保存到sessionStorage
+            sessionStorage.setItem('scanMapping', JSON.stringify(window.currentMapping));
+            
+            // 跳转到目标页面
+            window.location.href = targetUrl;
+        }
+
+        // 保存映射
+        function saveMapping() {
+            if (!window.currentMapping || Object.keys(window.currentMapping).length === 0) {
+                showToast('没有可保存的映射数据', 'warning');
+                return;
+            }
+            
+            const text = document.getElementById('scanText').value.trim();
+            
+            // 显示加载状态
+            const saveBtn = document.getElementById('saveMappingBtn');
+            const originalText = saveBtn.innerHTML;
+            saveBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>保存中...';
+            saveBtn.disabled = true;
+            
+            // 发送API请求
+            fetch('api/save_scan_mapping.php', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    text: text,
+                    form_type: window.currentFormType,
+                    mapping_json: window.currentMapping
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    showToast('映射保存成功', 'success');
+                } else {
+                    showToast(data.message || '保存失败', 'danger');
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                showToast('网络错误，请重试', 'danger');
+            })
+            .finally(() => {
+                // 恢复按钮状态
+                saveBtn.innerHTML = originalText;
+                saveBtn.disabled = false;
+            });
+        }
+
+        // 查看物料详情
+        function viewMaterial(materialId) {
+            window.location.href = `pages/material.php?id=${materialId}`;
+        }
+
+        // 清空内容
+        function clearContent() {
+            document.getElementById('scanText').value = '';
+            document.getElementById('resultArea').innerHTML = `
+                <div class="text-center text-muted py-5">
+                    <i class="bi bi-clipboard-data" style="font-size: 3rem;"></i>
+                    <p class="mt-2">请输入文字并点击"分析文字"按钮</p>
+                </div>
+            `;
+            document.getElementById('queryResultArea').style.display = 'none';
+            window.currentMapping = null;
+            window.currentFormType = null;
+            
+            // 禁用操作按钮
+            document.getElementById('fillFormBtn').disabled = true;
+            document.getElementById('queryBtn').disabled = true;
+            document.getElementById('saveMappingBtn').disabled = true;
+        }
+
+        // 获取表单类型标签
+        function getFormTypeLabel(type) {
+            const labels = {
+                'inbound': '入库表单',
+                'qc': '质检表单',
+                'outbound': '出库表单',
+                'query': '查询表单'
+            };
+            return labels[type] || '未知';
+        }
+
+        // 显示提示消息
+        function showToast(message, type = 'info') {
+            // 创建toast容器（如果不存在）
+            let toastContainer = document.getElementById('toastContainer');
+            if (!toastContainer) {
+                toastContainer = document.createElement('div');
+                toastContainer.id = 'toastContainer';
+                toastContainer.className = 'toast-container position-fixed bottom-0 end-0 p-3';
+                document.body.appendChild(toastContainer);
+            }
+            
+            // 创建toast元素
+            const toastId = 'toast-' + Date.now();
+            const toastHtml = `
+                <div id="${toastId}" class="toast align-items-center text-white bg-${type} border-0" role="alert" aria-live="assertive" aria-atomic="true">
+                    <div class="d-flex">
+                        <div class="toast-body">
+                            ${message}
+                        </div>
+                        <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+                    </div>
+                </div>
+            `;
+            
+            // 添加到容器
+            toastContainer.insertAdjacentHTML('beforeend', toastHtml);
+            
+            // 初始化并显示toast
+            const toastElement = document.getElementById(toastId);
+            const toast = new bootstrap.Toast(toastElement);
+            toast.show();
+            
+            // 自动移除
+            toastElement.addEventListener('hidden.bs.toast', function() {
+                toastElement.remove();
+            });
+        }
+    </script>
+</body>
+</html>

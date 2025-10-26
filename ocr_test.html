@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OCR文字识别测试</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        .container {
+            max-width: 800px;
+            margin-top: 30px;
+        }
+        .preview-container {
+            max-width: 100%;
+            max-height: 300px;
+            overflow: hidden;
+            margin: 20px 0;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        .preview-container img {
+            width: 100%;
+            height: auto;
+        }
+        .result-container {
+            background-color: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 4px;
+            padding: 15px;
+            margin-top: 20px;
+            white-space: pre-wrap;
+        }
+        .confidence-badge {
+            font-size: 1.2em;
+        }
+        .extracted-fields {
+            margin-top: 15px;
+        }
+        .field-item {
+            margin-bottom: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1 class="text-center mb-4">OCR文字识别测试</h1>
+        
+        <div class="card">
+            <div class="card-header">
+                <h5>上传图片进行OCR识别</h5>
+            </div>
+            <div class="card-body">
+                <form id="ocrForm" enctype="multipart/form-data">
+                    <div class="mb-3">
+                        <label for="imageFile" class="form-label">选择图片</label>
+                        <input class="form-control" type="file" id="imageFile" name="image" accept="image/*" required>
+                        <div class="form-text">支持JPEG、PNG、GIF和BMP格式，最大5MB</div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="language" class="form-label">识别语言</label>
+                        <select class="form-select" id="language" name="language">
+                            <option value="chi_sim+eng">中英文</option>
+                            <option value="chi_sim">简体中文</option>
+                            <option value="chi_tra">繁体中文</option>
+                            <option value="eng">英文</option>
+                        </select>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="extractType" class="form-label">提取类型</label>
+                        <select class="form-select" id="extractType" name="extract_type">
+                            <option value="all">提取所有信息</option>
+                            <option value="numbers">仅提取数字</option>
+                            <option value="material_info">提取物料相关信息</option>
+                        </select>
+                    </div>
+                    
+                    <div class="d-grid">
+                        <button type="submit" class="btn btn-primary" id="submitBtn">
+                            <span id="btnText">开始识别</span>
+                            <span id="btnSpinner" class="spinner-border spinner-border-sm d-none" role="status" aria-hidden="true"></span>
+                        </button>
+                    </div>
+                </form>
+                
+                <div class="preview-container d-none" id="previewContainer">
+                    <img id="previewImage" src="" alt="预览图片">
+                </div>
+                
+                <div class="result-container d-none" id="resultContainer">
+                    <h5>识别结果</h5>
+                    <div id="resultText"></div>
+                    <div class="mt-3">
+                        <span class="badge confidence-badge" id="confidenceBadge"></span>
+                    </div>
+                    <div class="extracted-fields" id="extractedFields"></div>
+                </div>
+                
+                <div class="alert alert-danger d-none" id="errorContainer" role="alert">
+                    <strong>错误：</strong> <span id="errorMessage"></span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const ocrForm = document.getElementById('ocrForm');
+            const imageFile = document.getElementById('imageFile');
+            const previewContainer = document.getElementById('previewContainer');
+            const previewImage = document.getElementById('previewImage');
+            const resultContainer = document.getElementById('resultContainer');
+            const resultText = document.getElementById('resultText');
+            const confidenceBadge = document.getElementById('confidenceBadge');
+            const extractedFields = document.getElementById('extractedFields');
+            const errorContainer = document.getElementById('errorContainer');
+            const errorMessage = document.getElementById('errorMessage');
+            const submitBtn = document.getElementById('submitBtn');
+            const btnText = document.getElementById('btnText');
+            const btnSpinner = document.getElementById('btnSpinner');
+            
+            // 图片预览
+            imageFile.addEventListener('change', function() {
+                const file = this.files[0];
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onload = function(e) {
+                        previewImage.src = e.target.result;
+                        previewContainer.classList.remove('d-none');
+                    };
+                    reader.readAsDataURL(file);
+                }
+            });
+            
+            // 表单提交
+            ocrForm.addEventListener('submit', function(e) {
+                e.preventDefault();
+                
+                // 隐藏之前的结果和错误
+                resultContainer.classList.add('d-none');
+                errorContainer.classList.add('d-none');
+                
+                // 显示加载状态
+                submitBtn.disabled = true;
+                btnText.textContent = '识别中...';
+                btnSpinner.classList.remove('d-none');
+                
+                // 创建FormData对象
+                const formData = new FormData(ocrForm);
+                
+                // 发送请求
+                fetch('../api/ocr.php', {
+                    method: 'POST',
+                    body: formData
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        // 显示结果
+                        resultText.textContent = data.data.extracted_text;
+                        
+                        // 显示置信度
+                        const confidence = data.data.confidence;
+                        confidenceBadge.textContent = `置信度: ${(confidence * 100).toFixed(1)}%`;
+                        
+                        // 根据置信度设置徽章颜色
+                        confidenceBadge.className = 'badge confidence-badge';
+                        if (confidence >= 0.9) {
+                            confidenceBadge.classList.add('bg-success');
+                        } else if (confidence >= 0.7) {
+                            confidenceBadge.classList.add('bg-warning');
+                        } else {
+                            confidenceBadge.classList.add('bg-danger');
+                        }
+                        
+                        // 显示提取的字段
+                        extractedFields.innerHTML = '';
+                        const fields = data.data.extracted_fields;
+                        if (fields && Object.keys(fields).length > 0) {
+                            const fieldsTitle = document.createElement('h6');
+                            fieldsTitle.textContent = '提取的字段：';
+                            extractedFields.appendChild(fieldsTitle);
+                            
+                            for (const [key, value] of Object.entries(fields)) {
+                                const fieldItem = document.createElement('div');
+                                fieldItem.className = 'field-item';
+                                fieldItem.innerHTML = `<strong>${key}:</strong> ${value}`;
+                                extractedFields.appendChild(fieldItem);
+                            }
+                        }
+                        
+                        resultContainer.classList.remove('d-none');
+                    } else {
+                        // 显示错误
+                        errorMessage.textContent = data.message;
+                        errorContainer.classList.remove('d-none');
+                    }
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    errorMessage.textContent = '请求失败，请检查网络连接';
+                    errorContainer.classList.remove('d-none');
+                })
+                .finally(() => {
+                    // 恢复按钮状态
+                    submitBtn.disabled = false;
+                    btnText.textContent = '开始识别';
+                    btnSpinner.classList.add('d-none');
+                });
+            });
+        });
+    </script>
+</body>
+</html>

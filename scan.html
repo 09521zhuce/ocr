@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>扫码入库/质检/出库 - 二维码管理系统</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="assets/css/responsive.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
+  <style>
+    #video { width: 100%; max-height: 60vh; background: #000; border-radius: 8px; }
+    #canvas { display:none; }
+    .scan-overlay {
+      position: relative;
+      display: inline-block;
+      width: 100%;
+    }
+    .scan-region {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 200px;
+      height: 200px;
+      border: 2px solid rgba(255, 255, 255, 0.8);
+      border-radius: 12px;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5);
+    }
+    .scan-region::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 20px;
+      height: 20px;
+      border-top: 3px solid #28a745;
+      border-left: 3px solid #28a745;
+      border-top-left-radius: 8px;
+    }
+    .scan-region::after {
+      content: '';
+      position: absolute;
+      bottom: 0;
+      right: 0;
+      width: 20px;
+      height: 20px;
+      border-bottom: 3px solid #28a745;
+      border-right: 3px solid #28a745;
+      border-bottom-right-radius: 8px;
+    }
+    .scan-line {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, #28a745, transparent);
+      animation: scan 2s infinite;
+    }
+    @keyframes scan {
+      0% { top: 0; }
+      100% { top: calc(100% - 2px); }
+    }
+    .action-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+      margin-top: 15px;
+    }
+    .action-buttons .btn {
+      flex: 1;
+      min-width: 120px;
+    }
+  </style>
+</head>
+<body class="bg-light">
+<nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+  <div class="container-fluid">
+    <a class="navbar-brand d-flex align-items-center" href="index.php">
+      <i class="bi bi-arrow-left-circle me-2"></i>返回首页
+    </a>
+    <span class="navbar-text text-white">扫码直达对应操作页（入库/质检/出库/查询）</span>
+  </div>
+</nav>
+<div class="container py-3">
+  <div class="card">
+    <div class="card-body">
+      <h5 class="card-title d-flex align-items-center">
+        <i class="bi bi-qr-code-scan me-2"></i>摄像头扫码
+      </h5>
+      <p class="text-muted">识别成功后将自动跳转至角色允许的操作页面。</p>
+      
+      <div class="scan-overlay">
+        <video id="video" playsinline></video>
+        <div class="scan-region">
+          <div class="scan-line"></div>
+        </div>
+      </div>
+      
+      <canvas id="canvas"></canvas>
+      
+      <div class="action-buttons">
+        <input type="file" id="file" accept="image/*" class="form-control">
+        <button id="stopBtn" class="btn btn-outline-danger">
+          <i class="bi bi-stop-circle me-1"></i>停止摄像头
+        </button>
+        <button id="startBtn" class="btn btn-success">
+          <i class="bi bi-camera-video me-1"></i>启动摄像头
+        </button>
+      </div>
+      
+      <div class="mt-3" id="status" class="text-muted text-center">等待摄像头授权...</div>
+    </div>
+  </div>
+  
+  <!-- 快速操作按钮 -->
+  <div class="card mt-3">
+    <div class="card-body">
+      <h6 class="card-title d-flex align-items-center">
+        <i class="bi bi-lightning me-2"></i>快速操作
+      </h6>
+      <div class="row g-2">
+        <div class="col-6 col-md-3">
+          <a href="pages/inbound.php" class="btn btn-outline-primary w-100">
+            <i class="bi bi-box-seam d-block mb-1" style="font-size: 1.5rem;"></i>
+            入库补充
+          </a>
+        </div>
+        <div class="col-6 col-md-3">
+          <a href="pages/qc.php" class="btn btn-outline-secondary w-100">
+            <i class="bi bi-clipboard-check d-block mb-1" style="font-size: 1.5rem;"></i>
+            质检录入
+          </a>
+        </div>
+        <div class="col-6 col-md-3">
+          <a href="pages/outbound.php" class="btn btn-outline-danger w-100">
+            <i class="bi bi-truck d-block mb-1" style="font-size: 1.5rem;"></i>
+            出库
+          </a>
+        </div>
+        <div class="col-6 col-md-3">
+          <a href="pages/query.php" class="btn btn-outline-info w-100">
+            <i class="bi bi-search d-block mb-1" style="font-size: 1.5rem;"></i>
+            扫码查询
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+<script>
+  // 移动端设备检测
+  function isMobileDevice() {
+    return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+  }
+  
+  // 摄像头相关变量
+  let video = document.getElementById('video');
+  let canvas = document.getElementById('canvas');
+  let context = canvas.getContext('2d');
+  let scanning = false;
+  
+  // 启动摄像头
+  function startCamera() {
+    const constraints = {
+      video: {
+        facingMode: isMobileDevice() ? 'environment' : 'user',
+        width: { ideal: 1280 },
+        height: { ideal: 720 }
+      }
+    };
+    
+    navigator.mediaDevices.getUserMedia(constraints)
+      .then(function(stream) {
+        video.srcObject = stream;
+        video.setAttribute('playsinline', true);
+        video.play();
+        scanning = true;
+        document.getElementById('status').textContent = '摄像头已启动，请对准二维码...';
+        requestAnimationFrame(scanLoop);
+      })
+      .catch(function(err) {
+        console.error('摄像头访问失败:', err);
+        document.getElementById('status').textContent = '摄像头访问失败，请检查权限设置或使用图片上传功能';
+        document.getElementById('startBtn').style.display = 'inline-block';
+      });
+  }
+  
+  // 停止摄像头
+  function stopCamera() {
+    if (video.srcObject) {
+      video.srcObject.getTracks().forEach(track => track.stop());
+      video.srcObject = null;
+    }
+    scanning = false;
+    document.getElementById('status').textContent = '摄像头已停止';
+    document.getElementById('startBtn').style.display = 'inline-block';
+  }
+  
+  // 扫描循环
+  function scanLoop() {
+    if (!scanning) return;
+    
+    if (video.readyState === video.HAVE_ENOUGH_DATA) {
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      context.drawImage(video, 0, 0, canvas.width, canvas.height);
+      
+      const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
+      const code = jsQR(imageData.data, imageData.width, imageData.height);
+      
+      if (code) {
+        document.getElementById('status').textContent = `识别成功: ${code.data}`;
+        stopCamera();
+        
+        // 跳转到路由页面
+        window.location.href = `pages/router.php?qr=${encodeURIComponent(code.data)}`;
+        return;
+      }
+    }
+    
+    requestAnimationFrame(scanLoop);
+  }
+  
+  // 处理图片上传
+  document.getElementById('file').addEventListener('change', function(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    
+    const reader = new FileReader();
+    reader.onload = function(event) {
+      const img = new Image();
+      img.onload = function() {
+        canvas.width = img.width;
+        canvas.height = img.height;
+        context.drawImage(img, 0, 0);
+        
+        const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
+        const code = jsQR(imageData.data, imageData.width, imageData.height);
+        
+        if (code) {
+          document.getElementById('status').textContent = `图片识别成功: ${code.data}`;
+          // 跳转到路由页面
+          window.location.href = `pages/router.php?qr=${encodeURIComponent(code.data)}`;
+        } else {
+          document.getElementById('status').textContent = '图片中未检测到二维码';
+        }
+      };
+      img.src = event.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+  
+  // 按钮事件
+  document.getElementById('stopBtn').addEventListener('click', stopCamera);
+  document.getElementById('startBtn').addEventListener('click', startCamera);
+  
+  // 页面加载完成后自动启动摄像头
+  document.addEventListener('DOMContentLoaded', function() {
+    // 移动端自动隐藏启动按钮
+    if (isMobileDevice()) {
+      document.getElementById('startBtn').style.display = 'none';
+    }
+    
+    // 自动启动摄像头
+    startCamera();
+  });
+</script>
+</body>
+</html>

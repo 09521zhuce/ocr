@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>二维码生成器</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+    <style>
+        body {
+            padding: 10px;
+            background-color: #f8f9fa;
+        }
+        
+        .card {
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            margin-bottom: 15px;
+        }
+        
+        .card-header {
+            font-weight: bold;
+            border-radius: 12px 12px 0 0 !important;
+        }
+        
+        /* 二维码容器自适应样式 */
+        #qrcode {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            width: 100%;
+            max-width: 300px;
+            margin: 0 auto;
+            overflow: hidden;
+            padding: 15px;
+            background-color: #fff;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+        
+        /* 二维码画布自适应 */
+        #qrcode canvas {
+            max-width: 100%;
+            height: auto !important;
+            width: 100% !important;
+        }
+        
+        /* 二维码图片自适应 */
+        #qrcode img {
+            max-width: 100%;
+            height: auto;
+        }
+        
+        /* 响应式设计 */
+        @media (max-width: 768px) {
+            #qrcode {
+                max-width: 250px;
+                padding: 10px;
+            }
+            
+            body {
+                padding: 8px;
+            }
+        }
+        
+        @media (max-width: 480px) {
+            #qrcode {
+                max-width: 200px;
+                padding: 8px;
+            }
+            
+            body {
+                padding: 5px;
+            }
+        }
+        
+        /* 二维码卡片样式优化 */
+        #qrCard {
+            transition: all 0.3s ease;
+        }
+        
+        #qrCard:hover {
+            box-shadow: 0 6px 16px rgba(0,0,0,0.15);
+        }
+        
+        .btn-primary, .btn-success {
+            border-radius: 8px;
+            font-weight: bold;
+        }
+        
+        .form-control, .form-select {
+            border-radius: 8px;
+        }
+        
+        h4, h5 {
+            color: #2c3e50;
+        }
+        
+        .scan-tip {
+            background-color: #e8f4ff;
+            border-left: 4px solid #3498db;
+            padding: 10px;
+            border-radius: 0 8px 8px 0;
+            margin: 15px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container-fluid">
+        <div class="row justify-content-center">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header bg-primary text-white text-center">
+                        <h4 class="mb-0">二维码生成器</h4>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-12 col-md-6 mb-3">
+                                <div class="mb-3">
+                                    <label for="materialCode" class="form-label">物料编码</label>
+                                    <input type="text" class="form-control" id="materialCode" value="AMX-2023-001">
+                                </div>
+                                <div class="mb-3">
+                                    <label for="materialName" class="form-label">物料名称</label>
+                                    <input type="text" class="form-control" id="materialName" value="阿莫西林原料">
+                                </div>
+                                <div class="mb-3">
+                                    <label for="batchNumber" class="form-label">批号</label>
+                                    <input type="text" class="form-control" id="batchNumber" value="B20231115001">
+                                </div>
+                                <div class="mb-3">
+                                    <label for="specification" class="form-label">规格</label>
+                                    <input type="text" class="form-control" id="specification" value="99.5%含量 25kg/桶">
+                                </div>
+                            </div>
+                            <div class="col-12 col-md-6 mb-3">
+                                <div class="mb-3">
+                                    <label for="manufacturer" class="form-label">生产厂家</label>
+                                    <input type="text" class="form-control" id="manufacturer" value="华北制药集团">
+                                </div>
+                                <div class="mb-3">
+                                    <label for="productionDate" class="form-label">生产日期</label>
+                                    <input type="date" class="form-control" id="productionDate" value="2023-11-15">
+                                </div>
+                                <div class="mb-3">
+                                    <label for="expiryDate" class="form-label">有效期至</label>
+                                    <input type="date" class="form-control" id="expiryDate" value="2025-11-14">
+                                </div>
+                                <div class="mb-3">
+                                    <label for="supplier" class="form-label">供应商</label>
+                                    <input type="text" class="form-control" id="supplier" value="国药控股股份有限公司">
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="text-center mt-3">
+                            <button id="generateBtn" class="btn btn-primary w-100 py-3">生成二维码</button>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="card" id="qrCard" style="display: none;">
+                    <div class="card-header bg-success text-white text-center">
+                        <h5 class="mb-0">生成的二维码</h5>
+                    </div>
+                    <div class="card-body text-center">
+                        <div id="qrcode" class="mb-3"></div>
+                        <p class="text-muted">点击下方按钮保存二维码</p>
+                        <button id="downloadBtn" class="btn btn-success w-100 py-2" disabled>保存二维码</button>
+                    </div>
+                </div>
+                
+                <div class="scan-tip">
+                    <p class="mb-0"><strong>使用提示：</strong>生成二维码后，可以使用手机相机或其他扫码应用扫描二维码进行测试。</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let qrcode = null;
+        
+        // 页面加载时更新二维码数据
+        document.addEventListener('DOMContentLoaded', function() {
+            console.log('页面加载完成');
+        });
+        
+        // 生成二维码
+        document.getElementById('generateBtn').addEventListener('click', function() {
+            console.log('生成二维码按钮被点击');
+            
+            // 检查QRCode库是否可用
+            if (typeof QRCode === 'undefined') {
+                console.error('QRCode库未加载');
+                alert('QRCode库未加载，请刷新页面重试');
+                return;
+            }
+            
+            // 获取表单数据
+            const materialCode = document.getElementById('materialCode').value || "AMX-2023-001";
+            const materialName = document.getElementById('materialName').value || "阿莫西林原料";
+            const batchNumber = document.getElementById('batchNumber').value || "B20231115001";
+            const specification = document.getElementById('specification').value || "99.5%含量 25kg/桶";
+            const manufacturer = document.getElementById('manufacturer').value || "华北制药集团";
+            const productionDate = document.getElementById('productionDate').value || "2023-11-15";
+            const expiryDate = document.getElementById('expiryDate').value || "2025-11-14";
+            const supplier = document.getElementById('supplier').value || "国药控股股份有限公司";
+            
+            // 构建最小化的数据结构
+            let qrData = "";
+            
+            // 只包含最关键的信息 - 物料编码是最重要的
+            if (materialCode) {
+                qrData = materialCode.substring(0, 20); // 限制物料编码长度
+            } else {
+                // 如果没有物料编码，使用其他关键信息组合
+                const keyInfo = [materialName, batchNumber, specification].filter(item => item).join("|");
+                qrData = keyInfo.substring(0, 20);
+            }
+            
+            // 如果数据仍然太长，进行强制截断
+            if (qrData.length > 50) {
+                qrData = qrData.substring(0, 50);
+            }
+            
+            console.log('二维码数据:', qrData);
+            
+            if (!qrData) {
+                alert('二维码数据为空，无法生成');
+                return;
+            }
+            
+            try {
+                // 清除之前的二维码
+                document.getElementById('qrcode').innerHTML = '';
+                
+                // 生成新的二维码
+                qrcode = new QRCode(document.getElementById('qrcode'), {
+                    text: qrData,
+                    width: 300,  // 调整为更合适的尺寸，通过CSS自适应显示
+                    height: 300,
+                    colorDark: "#000000",
+                    colorLight: "#ffffff",
+                    correctLevel: QRCode.CorrectLevel.L  // 保持最低纠错级别以支持更多数据
+                });
+                
+                console.log('二维码生成成功');
+                
+                // 显示二维码卡片
+                document.getElementById('qrCard').style.display = 'block';
+                
+                // 启用下载按钮
+                document.getElementById('downloadBtn').disabled = false;
+            } catch (error) {
+                console.error('生成二维码时出错:', error);
+                alert('生成二维码失败: ' + error.message);
+            }
+        });
+        
+        // 下载二维码
+        document.getElementById('downloadBtn').addEventListener('click', function() {
+            const canvas = document.querySelector('#qrcode canvas');
+            if (canvas) {
+                const link = document.createElement('a');
+                link.download = 'qr_code.png';
+                link.href = canvas.toDataURL();
+                link.click();
+            }
+        });
+    </script>
+</body>
+</html>
